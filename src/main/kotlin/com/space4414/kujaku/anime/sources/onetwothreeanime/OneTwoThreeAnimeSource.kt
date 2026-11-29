@@ -84,7 +84,7 @@ class OneTwoThreeAnimeSource(
         }.getOrNull().orEmpty()
 
         val servers = OneTwoThreeAnimeParser.parseServerTabs(serverHtml)
-        return servers.flatMap { (label, serverId) ->
+        return servers.flatMap { (_, serverId) ->
             runCatching {
                 val infoUrl = "$origin/ajax/episode/info".toHttpUrl().newBuilder()
                     .addQueryParameter("epr", "$animeSlug/$episodeNumber/$serverId")
