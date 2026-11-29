@@ -141,19 +141,35 @@ internal class OneTwoThreeAnimeVideoResolver(
     }
 
 
-    /** Expands standard HLS master playlists into their concrete variant playlists. */
+    /** Expands nested standard HLS master playlists while leaving media playlists intact. */
     private suspend fun expandHlsSources(sources: List<VideoSource>): List<VideoSource> {
-        val expanded = mutableListOf<VideoSource>()
-        for (source in sources) {
-            if (!source.url.substringBefore('?').endsWith(".m3u8", true)) {
-                expanded += source
-                continue
+        val visited = mutableSetOf<String>()
+
+        suspend fun expand(items: List<VideoSource>, depth: Int): List<VideoSource> {
+            val expanded = mutableListOf<VideoSource>()
+            for (source in items) {
+                if (!source.url.substringBefore('?').endsWith(".m3u8", true) || depth >= 3 ||
+                    !visited.add(source.url)
+                ) {
+                    expanded += source
+                    continue
+                }
+                val playlist = runCatching { http.get(source.url, source.headers).body }.getOrNull()
+                val variants = playlist?.let {
+                    OneTwoThreeAnimeHlsParser.parseMasterPlaylist(it, source.url, source.headers)
+                }.orEmpty()
+                if (variants.isEmpty()) {
+                    expanded += source
+                } else {
+                    val inherited = variants.map { variant ->
+                        variant.copy(subtitles = (source.subtitles + variant.subtitles).distinctBy { it.url })
+                    }
+                    expanded += expand(inherited, depth + 1)
+                }
             }
-            val playlist = runCatching { http.get(source.url, source.headers).body }.getOrNull()
-            val variants = playlist?.let { OneTwoThreeAnimeHlsParser.parseMasterPlaylist(it, source.url, source.headers) }.orEmpty()
-            if (variants.isEmpty()) expanded += source else expanded += variants
+            return expanded.distinctBy { it.url }
         }
-        return expanded.distinctBy { it.url }
+        return expand(sources, 0)
     }
 
     internal fun parseSubtitleTracks(payload: JSONObject, referer: String): List<SubtitleTrack> {
