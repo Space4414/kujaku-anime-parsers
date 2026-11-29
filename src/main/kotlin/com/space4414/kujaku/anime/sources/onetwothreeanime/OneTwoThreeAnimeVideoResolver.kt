@@ -104,7 +104,7 @@ internal class OneTwoThreeAnimeVideoResolver(
         }
 
         if (urls.isEmpty()) {
-            Regex("""https?://[^\\s"'<>]+?\\.(?:m3u8|mp4)(?:\\?[^\\s"'<>]*)?""", RegexOption.IGNORE_CASE)
+            Regex("""https?://[^\s"'<>]+?\.(?:m3u8|mp4)(?:\?[^\s"'<>]*)?""", RegexOption.IGNORE_CASE)
                 .findAll(body)
                 .forEach { addUrl(it.value.trimEnd(',', ';', ')', ']')) }
         }
@@ -112,7 +112,7 @@ internal class OneTwoThreeAnimeVideoResolver(
         return urls.map { (url, label) ->
             VideoSource(
                 url = url,
-                quality = label ?: Regex("""(?i)(\\d{3,4}p)""").find(url)?.value,
+                quality = label ?: Regex("""(?i)(\d{3,4}p)""").find(url)?.value,
                 mimeType = if (url.substringBefore('?').endsWith(".m3u8", true)) {
                     "application/vnd.apple.mpegurl"
                 } else {
@@ -146,7 +146,7 @@ internal class OneTwoThreeAnimeVideoResolver(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
 
         internal fun parseInnerToken(html: String): String? =
-            Regex("""var\\s+zrpart2\\s*=\\s*['"]([A-Za-z0-9+/=]+)['"]""")
+            Regex("""var\s+zrpart2\s*=\s*['"]([A-Za-z0-9+/=]+)['"]""")
                 .find(html)?.groupValues?.getOrNull(1)
                 ?: Regex("""/hs/([A-Za-z0-9+/=]+)""")
                     .find(html)?.groupValues?.getOrNull(1)
