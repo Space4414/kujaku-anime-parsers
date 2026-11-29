@@ -26,27 +26,30 @@ internal class OneTwoThreeAnimeVideoResolver(
             http.get(embedUrl.toString(), siteHeaders + ("Referer" to siteHeaders["Referer"].orEmpty()))
         }.getOrNull() ?: return emptyList()
 
-        val token = parseInnerToken(wrapper.body)
-        if (token.isNullOrBlank()) {
-            return expandHlsSources(OneTwoThreeAnimeParser.parseDirectMedia(wrapper.body, wrapper.finalUrl))
-        }
-
         val embedBase = embedUrl.newBuilder().encodedPath("/").query(null).fragment(null).build()
             .toString().trimEnd('/')
+        val embedReferer = "$embedBase/"
+
+        val token = parseInnerToken(wrapper.body)
+        if (token.isNullOrBlank()) {
+            val directSources = OneTwoThreeAnimeParser.parseDirectMedia(wrapper.body, wrapper.finalUrl)
+                .map { it.copy(headers = playerHeaders(embedReferer)) }
+            return expandHlsSources(directSources)
+        }
         val playerUrl = "$embedBase/hs/$token"
         val playerHeaders = playerHeaders(embedBase)
 
         val jwPage = runCatching { http.get(playerUrl, playerHeaders).body }.getOrNull().orEmpty()
-        val jwSources = parsePlayerPage(jwPage, "$embedBase/hs/getSources_z", playerUrl)
+        val jwSources = parsePlayerPage(jwPage, "$embedBase/hs/getSources_z", embedBase)
             .ifEmpty {
-                parsePlayerPage(jwPage, "$embedBase/hs/getSources", playerUrl)
+                parsePlayerPage(jwPage, "$embedBase/hs/getSources", embedBase)
             }
         if (jwSources.isNotEmpty()) return expandHlsSources(jwSources)
 
         val legacyUrl = "$playerUrl?pl_usn=1"
         val legacyPage = runCatching { http.get(legacyUrl, playerHeaders).body }.getOrNull().orEmpty()
         val legacyPayload = Jsoup.parse(legacyPage).selectFirst("#sources")?.text().orEmpty()
-        val legacySources = parseSourcePayload(legacyPayload, legacyUrl)
+        val legacySources = parseSourcePayload(legacyPayload, embedReferer)
         if (legacySources.isNotEmpty()) return expandHlsSources(legacySources)
 
         val alternatePlayerUrl = "$embedBase/sbv2/$token"
@@ -56,27 +59,28 @@ internal class OneTwoThreeAnimeVideoResolver(
         val alternateSources = parsePlayerPage(
             alternatePage,
             "$embedBase/sbv2/getSources",
-            alternatePlayerUrl,
+            embedBase,
         )
         if (alternateSources.isNotEmpty()) return expandHlsSources(alternateSources)
 
-        return expandHlsSources(OneTwoThreeAnimeParser.parseDirectMedia(
+        val fallbackSources = OneTwoThreeAnimeParser.parseDirectMedia(
             jwPage.ifBlank { legacyPage.ifBlank { alternatePage } },
             playerUrl,
-        ))
+        ).map { it.copy(headers = playerHeaders(embedReferer)) }
+        return expandHlsSources(fallbackSources)
     }
 
     private suspend fun parsePlayerPage(
         body: String,
         endpoint: String,
-        referer: String,
+        embedBase: String,
     ): List<VideoSource> {
         val dataId = parsePlayerDataId(body) ?: return emptyList()
         val url = endpoint.toHttpUrl().newBuilder().addQueryParameter("id", dataId).build().toString()
         val response = runCatching {
-            http.get(url, playerHeaders(referer.substringBefore("/hs/")))
+            http.get(url, playerHeaders(embedBase))
         }.getOrNull() ?: return emptyList()
-        return parseSourcePayload(response.body, referer.substringBefore("/hs/") + "/")
+        return parseSourcePayload(response.body, "$embedBase/")
     }
 
     private fun parseSourcePayload(body: String, referer: String): List<VideoSource> {
