@@ -26,7 +26,7 @@ internal class OneTwoThreeAnimeVideoResolver(
 
         val token = parseInnerToken(wrapper.body)
         if (token.isNullOrBlank()) {
-            return OneTwoThreeAnimeParser.parseDirectMedia(wrapper.body, wrapper.finalUrl)
+            return expandHlsSources(OneTwoThreeAnimeParser.parseDirectMedia(wrapper.body, wrapper.finalUrl))
         }
 
         val embedBase = embedUrl.newBuilder().encodedPath("/").query(null).fragment(null).build()
@@ -39,13 +39,13 @@ internal class OneTwoThreeAnimeVideoResolver(
             .ifEmpty {
                 parsePlayerPage(jwPage, "$embedBase/hs/getSources", playerUrl)
             }
-        if (jwSources.isNotEmpty()) return jwSources
+        if (jwSources.isNotEmpty()) return expandHlsSources(jwSources)
 
         val legacyUrl = "$playerUrl?pl_usn=1"
         val legacyPage = runCatching { http.get(legacyUrl, playerHeaders).body }.getOrNull().orEmpty()
         val legacyPayload = Jsoup.parse(legacyPage).selectFirst("#sources")?.text().orEmpty()
         val legacySources = parseSourcePayload(legacyPayload, legacyUrl)
-        if (legacySources.isNotEmpty()) return legacySources
+        if (legacySources.isNotEmpty()) return expandHlsSources(legacySources)
 
         val alternatePlayerUrl = "$embedBase/sbv2/$token"
         val alternatePage = runCatching {
@@ -56,12 +56,12 @@ internal class OneTwoThreeAnimeVideoResolver(
             "$embedBase/sbv2/getSources",
             alternatePlayerUrl,
         )
-        if (alternateSources.isNotEmpty()) return alternateSources
+        if (alternateSources.isNotEmpty()) return expandHlsSources(alternateSources)
 
-        return OneTwoThreeAnimeParser.parseDirectMedia(
+        return expandHlsSources(OneTwoThreeAnimeParser.parseDirectMedia(
             jwPage.ifBlank { legacyPage.ifBlank { alternatePage } },
             playerUrl,
-        )
+        ))
     }
 
     private suspend fun parsePlayerPage(
@@ -135,6 +135,22 @@ internal class OneTwoThreeAnimeVideoResolver(
                 headers = playerHeaders(referer),
             )
         }
+    }
+
+
+    /** Expands standard HLS master playlists into their concrete variant playlists. */
+    private suspend fun expandHlsSources(sources: List<VideoSource>): List<VideoSource> {
+        val expanded = mutableListOf<VideoSource>()
+        for (source in sources) {
+            if (!source.url.substringBefore('?').endsWith(".m3u8", true)) {
+                expanded += source
+                continue
+            }
+            val playlist = runCatching { http.get(source.url, source.headers).body }.getOrNull()
+            val variants = playlist?.let { OneTwoThreeAnimeHlsParser.parseMasterPlaylist(it, source.url, source.headers) }.orEmpty()
+            if (variants.isEmpty()) expanded += source else expanded += variants
+        }
+        return expanded.distinctBy { it.url }
     }
 
     private fun playerHeaders(referer: String): Map<String, String> = mapOf(
