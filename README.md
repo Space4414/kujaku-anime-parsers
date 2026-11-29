@@ -8,7 +8,7 @@ The goal is to keep website-specific scraping and stream extraction outside the 
 
 **First source adapter in progress: 123Anime.** The initial adapter supports catalogue search, anime details, episode listing, server discovery, and direct media URLs exposed by a player page. Some 123Anime playback servers use additional obfuscated player APIs and are not yet resolved; the adapter deliberately does not mislabel an iframe as a playable stream.
 
-The 123Anime base URL defaults to `https://123animehub.cc` and can be overridden when constructing `OneTwoThreeAnimeSource`, because source domains and mirrors can change. The player resolver now follows the embed wrapper token, checks the JW-style source API endpoints, and falls back to the legacy player source payload. Direct HLS and MP4 URLs are returned with the player-origin headers needed by many hosts.
+The 123Anime base URL defaults to `https://123animehub.cc` and can be overridden when constructing `OneTwoThreeAnimeSource`, because source domains and mirrors can change. The player resolver now follows the embed wrapper token, checks the JW-style source API endpoints, falls back to the legacy player payload, and then tries the alternate SubV2 player API. Direct HLS and MP4 URLs are returned with the player-origin headers needed by many hosts.
 
 ## Architecture
 
