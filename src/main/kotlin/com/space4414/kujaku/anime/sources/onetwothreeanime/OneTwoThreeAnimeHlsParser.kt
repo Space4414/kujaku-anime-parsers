@@ -1,5 +1,6 @@
 package com.space4414.kujaku.anime.sources.onetwothreeanime
 
+import com.space4414.kujaku.anime.model.AudioTrack
 import com.space4414.kujaku.anime.model.SubtitleTrack
 import com.space4414.kujaku.anime.model.VideoSource
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -11,23 +12,35 @@ internal object OneTwoThreeAnimeHlsParser {
         val base = playlistUrl.toHttpUrlOrNull() ?: return emptyList()
         val lines = body.lineSequence().map(String::trim).toList()
         val subtitleGroups = linkedMapOf<String, MutableList<SubtitleTrack>>()
+        val audioGroups = linkedMapOf<String, MutableList<AudioTrack>>()
         val variants = linkedMapOf<String, VideoSource>()
         var pendingAttributes: Map<String, String>? = null
         for (line in lines) {
             if (line.isBlank()) continue
             if (line.startsWith("#EXT-X-MEDIA:", ignoreCase = true)) {
                 val attributes = parseAttributes(line.substringAfter(":"))
-                if (attributes["TYPE"].equals("SUBTITLES", ignoreCase = true)) {
+                val mediaType = attributes["TYPE"]
+                if (mediaType.equals("SUBTITLES", ignoreCase = true) ||
+                    mediaType.equals("AUDIO", ignoreCase = true)
+                ) {
                     val group = attributes["GROUP-ID"].orEmpty()
                     val uri = attributes["URI"].orEmpty()
                     if (uri.isBlank()) continue
                     val resolved = base.resolve(uri)?.toString()
                     val parsed = resolved?.toHttpUrlOrNull()
-                    if (group.isNotBlank() && parsed != null && (parsed.scheme == "http" || parsed.scheme == "https")) {
+                    if (group.isNotBlank() && parsed != null &&
+                        (parsed.scheme == "http" || parsed.scheme == "https")
+                    ) {
                         val language = attributes["LANGUAGE"]?.takeIf(String::isNotBlank)
                             ?: attributes["NAME"]?.takeIf(String::isNotBlank) ?: "Unknown"
-                        val format = parsed.encodedPath.substringAfterLast(".", "").takeIf(String::isNotBlank)
-                        subtitleGroups.getOrPut(group) { mutableListOf() }.add(SubtitleTrack(resolved, language, format))
+                        if (mediaType.equals("SUBTITLES", ignoreCase = true)) {
+                            val format = parsed.encodedPath.substringAfterLast(".", "").takeIf(String::isNotBlank)
+                            subtitleGroups.getOrPut(group) { mutableListOf() }
+                                .add(SubtitleTrack(resolved, language, format))
+                        } else {
+                            audioGroups.getOrPut(group) { mutableListOf() }
+                                .add(AudioTrack(resolved, language))
+                        }
                     }
                 }
                 continue
@@ -48,9 +61,12 @@ internal object OneTwoThreeAnimeHlsParser {
                 ?: attributes["AVERAGE-BANDWIDTH"]?.toLongOrNull()?.let { "${it / 1000} kbps" }
                 ?: attributes["BANDWIDTH"]?.toLongOrNull()?.let { "${it / 1000} kbps" }
             val subtitles = attributes["SUBTITLES"]?.let { subtitleGroups[it].orEmpty() }.orEmpty()
+            val audioTracks = attributes["AUDIO"]?.let { audioGroups[it].orEmpty() }.orEmpty()
             variants.putIfAbsent(resolved, VideoSource(
                 url = resolved, quality = quality, mimeType = "application/vnd.apple.mpegurl",
-                headers = headers, subtitles = subtitles.distinctBy { it.url },
+                headers = headers,
+                subtitles = subtitles.distinctBy { it.url },
+                audioTracks = audioTracks.distinctBy { it.url },
             ))
         }
         return variants.values.toList()

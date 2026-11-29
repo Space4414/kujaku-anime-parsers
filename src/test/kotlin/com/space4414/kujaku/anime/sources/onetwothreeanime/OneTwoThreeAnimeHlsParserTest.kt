@@ -53,6 +53,27 @@ class OneTwoThreeAnimeHlsParserTest {
     }
 
     @Test
+    fun attachesExternalAudioRenditionsToVariantsByGroup() {
+        val playlist = """
+            #EXTM3U
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="Japanese",LANGUAGE="ja",DEFAULT=YES,AUTOSELECT=YES,URI="audio/ja.m3u8"
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="English",LANGUAGE="en",URI="../audio/en.m3u8"
+            #EXT-X-STREAM-INF:BANDWIDTH=1800000,RESOLUTION=1280x720,AUDIO="audio"
+            video/720.m3u8
+        """.trimIndent()
+
+        val result = OneTwoThreeAnimeHlsParser.parseMasterPlaylist(
+            playlist, "https://cdn.example/master.m3u8"
+        )
+
+        assertEquals(
+            listOf("https://cdn.example/audio/ja.m3u8", "https://cdn.example/audio/en.m3u8"),
+            result.single().audioTracks.map { it.url },
+        )
+        assertEquals(listOf("ja", "en"), result.single().audioTracks.map { it.language })
+    }
+
+    @Test
     fun supportsQuotedNamesContainingCommas() {
         val playlist = """
             #EXTM3U
