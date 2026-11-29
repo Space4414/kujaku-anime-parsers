@@ -3,6 +3,7 @@ package com.space4414.kujaku.anime.sources.onetwothreeanime
 import com.space4414.kujaku.anime.model.Anime
 import com.space4414.kujaku.anime.model.AnimeDetails
 import com.space4414.kujaku.anime.model.Episode
+import com.space4414.kujaku.anime.model.SubtitleTrack
 import com.space4414.kujaku.anime.model.VideoSource
 import com.space4414.kujaku.anime.net.ParserHttpClient
 import com.space4414.kujaku.anime.net.toHtmlDocument
@@ -200,6 +201,7 @@ internal object OneTwoThreeAnimeParser {
             if (isMediaUrl(cleaned)) urls += cleaned to null
         }
 
+        val subtitles = parseSubtitleTracks(document)
         return urls.map { (url, mime) ->
             VideoSource(
                 url = url,
@@ -210,9 +212,19 @@ internal object OneTwoThreeAnimeParser {
                     "video/mp4"
                 },
                 headers = mapOf("Referer" to finalUrl),
+                subtitles = subtitles,
             )
         }
     }
+
+    internal fun parseSubtitleTracks(document: org.jsoup.nodes.Document): List<SubtitleTrack> =
+        document.select("track[kind=subtitles][src], track[kind=captions][src], track[kind=subtitle][src]").mapNotNull { track ->
+            val url = track.attr("abs:src").ifBlank { track.attr("src") }
+            if (url.isBlank() || (!url.startsWith("https://") && !url.startsWith("http://"))) return@mapNotNull null
+            val format = url.substringBefore("?").substringAfterLast(".", "").takeIf(String::isNotBlank)
+            val language = track.attr("srclang").ifBlank { track.attr("label") }.ifBlank { "Unknown" }
+            SubtitleTrack(url, language, format)
+        }.distinctBy { it.url }
 
     fun slugFrom(value: String): String {
         val path = runCatching { value.toHttpUrl().encodedPath }.getOrNull()
