@@ -94,7 +94,7 @@ class OneTwoThreeAnimeSource(
                 val target = info.optString("target").takeIf(String::isNotBlank)
                     ?: return@runCatching emptyList()
 
-                OneTwoThreeAnimeVideoResolver(http, headers).resolve(target, label)
+                OneTwoThreeAnimeVideoResolver(http, headers).resolve(target)
             }.getOrDefault(emptyList())
         }.distinctBy { it.url }
     }
