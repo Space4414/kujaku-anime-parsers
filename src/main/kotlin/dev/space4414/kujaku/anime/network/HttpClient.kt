@@ -17,7 +17,9 @@ data class HttpResponse(
 /** Replaceable transport so site adapters can be tested without real network calls. */
 fun interface HttpClient {
     @Throws(IOException::class)
-    fun get(url: String, headers: Map<String, String> = emptyMap()): HttpResponse
+    fun get(url: String, headers: Map<String, String>): HttpResponse
+
+    fun get(url: String): HttpResponse = get(url, emptyMap())
 }
 
 class OkHttpTransport(
