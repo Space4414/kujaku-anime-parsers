@@ -1,0 +1,164 @@
+package com.space4414.kujaku.anime.sources.onetwothreeanime
+
+import com.space4414.kujaku.anime.model.VideoSource
+import com.space4414.kujaku.anime.net.ParserHttpClient
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.json.JSONArray
+import org.json.JSONObject
+import org.jsoup.Jsoup
+
+/**
+ * Resolves 123Anime's embed-3 wrapper and the player endpoints currently observed on
+ * its JW-style and legacy player pages. This is an independent implementation of the
+ * public request/response protocol; it does not reuse third-party parser source code.
+ */
+internal class OneTwoThreeAnimeVideoResolver(
+    private val http: ParserHttpClient,
+    private val siteHeaders: Map<String, String>,
+) {
+    suspend fun resolve(target: String, serverLabel: String): List<VideoSource> {
+        val embedUrl = resolveUrl(target) ?: return emptyList()
+        val wrapper = runCatching {
+            http.get(embedUrl.toString(), siteHeaders + ("Referer" to siteHeaders["Referer"].orEmpty()))
+        }.getOrNull() ?: return emptyList()
+
+        val token = parseInnerToken(wrapper.body)
+        if (token.isNullOrBlank()) {
+            return OneTwoThreeAnimeParser.parseDirectMedia(wrapper.body, wrapper.finalUrl)
+        }
+
+        val embedBase = embedUrl.newBuilder().encodedPath("/").query(null).fragment(null).build()
+            .toString().trimEnd('/')
+        val playerUrl = "$embedBase/hs/$token"
+        val playerHeaders = playerHeaders(embedBase)
+
+        val jwPage = runCatching { http.get(playerUrl, playerHeaders).body }.getOrNull().orEmpty()
+        val jwSources = parsePlayerPage(jwPage, "$embedBase/hs/getSources_z", playerUrl)
+            .ifEmpty {
+                parsePlayerPage(jwPage, "$embedBase/hs/getSources", playerUrl)
+            }
+        if (jwSources.isNotEmpty()) return jwSources
+
+        val legacyUrl = "$playerUrl?pl_usn=1"
+        val legacyPage = runCatching { http.get(legacyUrl, playerHeaders).body }.getOrNull().orEmpty()
+        val legacyPayload = Jsoup.parse(legacyPage).selectFirst("#sources")?.text().orEmpty()
+        val legacySources = parseSourcePayload(legacyPayload, legacyUrl)
+        if (legacySources.isNotEmpty()) return legacySources
+
+        return OneTwoThreeAnimeParser.parseDirectMedia(jwPage.ifBlank { legacyPage }, playerUrl)
+    }
+
+    private suspend fun parsePlayerPage(
+        body: String,
+        endpoint: String,
+        referer: String,
+    ): List<VideoSource> {
+        val dataId = parsePlayerDataId(body) ?: return emptyList()
+        val url = endpoint.toHttpUrl().newBuilder().addQueryParameter("id", dataId).build().toString()
+        val response = runCatching {
+            http.get(url, playerHeaders(referer.substringBefore("/hs/")))
+        }.getOrNull() ?: return emptyList()
+        return parseSourcePayload(response.body, response.finalUrl)
+    }
+
+    private fun parseSourcePayload(body: String, referer: String): List<VideoSource> {
+        if (body.isBlank()) return emptyList()
+        val parsed = runCatching { JSONObject(body) }.getOrNull()
+        val sources = parsed?.opt("sources") ?: parsed?.opt("data") ?: parsed
+        val urls = linkedSetOf<Pair<String, String?>>()
+
+        fun addUrl(value: String, quality: String? = null) {
+            val normalized = value.replace("\\/", "/").trim()
+            if (isMediaUrl(normalized)) urls += normalized to quality
+        }
+
+        when (sources) {
+            is String -> {
+                val nested = runCatching { JSONObject(sources) }.getOrNull()
+                if (nested != null) {
+                    addUrl(nested.optString("file"))
+                    addUrl(nested.optString("url"))
+                } else {
+                    addUrl(sources)
+                }
+            }
+            is JSONArray -> {
+                for (index in 0 until sources.length()) {
+                    val item = sources.opt(index)
+                    if (item is JSONObject) {
+                        addUrl(item.optString("file"), item.optString("label").takeIf(String::isNotBlank))
+                        addUrl(item.optString("url"), item.optString("label").takeIf(String::isNotBlank))
+                        addUrl(item.optString("src"), item.optString("label").takeIf(String::isNotBlank))
+                    } else if (item is String) {
+                        addUrl(item)
+                    }
+                }
+            }
+            is JSONObject -> {
+                addUrl(sources.optString("file"), sources.optString("label").takeIf(String::isNotBlank))
+                addUrl(sources.optString("url"), sources.optString("label").takeIf(String::isNotBlank))
+                addUrl(sources.optString("src"), sources.optString("label").takeIf(String::isNotBlank))
+            }
+        }
+
+        if (urls.isEmpty()) {
+            Regex("""https?://[^\\s"'<>]+?\\.(?:m3u8|mp4)(?:\\?[^\\s"'<>]*)?""", RegexOption.IGNORE_CASE)
+                .findAll(body)
+                .forEach { addUrl(it.value.trimEnd(',', ';', ')', ']')) }
+        }
+
+        return urls.map { (url, label) ->
+            VideoSource(
+                url = url,
+                quality = label ?: Regex("""(?i)(\\d{3,4}p)""").find(url)?.value,
+                mimeType = if (url.substringBefore('?').endsWith(".m3u8", true)) {
+                    "application/vnd.apple.mpegurl"
+                } else {
+                    "video/mp4"
+                },
+                headers = playerHeaders(referer),
+            )
+        }
+    }
+
+    private fun playerHeaders(referer: String): Map<String, String> = mapOf(
+        "User-Agent" to (siteHeaders["User-Agent"] ?: DEFAULT_USER_AGENT),
+        "Referer" to referer,
+        "Accept" to "*/*",
+    )
+
+    private fun resolveUrl(value: String): HttpUrl? {
+        value.toHttpUrlOrNull()?.let { return it }
+        val siteOrigin = siteHeaders["Referer"]?.toHttpUrlOrNull() ?: return null
+        return siteOrigin.resolve(value)
+    }
+
+    private fun isMediaUrl(value: String): Boolean {
+        val url = value.toHttpUrlOrNull() ?: return false
+        return url.encodedPath.endsWith(".m3u8", true) ||
+            url.encodedPath.endsWith(".mp4", true)
+    }
+
+    companion object {
+        private const val DEFAULT_USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
+
+        internal fun parseInnerToken(html: String): String? =
+            Regex("""var\\s+zrpart2\\s*=\\s*['"]([A-Za-z0-9+/=]+)['"]""")
+                .find(html)?.groupValues?.getOrNull(1)
+                ?: Regex("""/hs/([A-Za-z0-9+/=]+)""")
+                    .find(html)?.groupValues?.getOrNull(1)
+
+        internal fun parsePlayerDataId(html: String): String? {
+            val tag = Regex("""<[^>]*id=['"]mg-player['"][^>]*>""", RegexOption.IGNORE_CASE)
+                .find(html)?.value
+                ?: Regex("""<[^>]*data-id=['"][^'"]{10,}['"][^>]*id=['"]mg-player['"][^>]*>""", RegexOption.IGNORE_CASE)
+                    .find(html)?.value
+                ?: return null
+            return Regex("""data-id=['"]([A-Za-z0-9+/=]{10,})['"]""", RegexOption.IGNORE_CASE)
+                .find(tag)?.groupValues?.getOrNull(1)
+        }
+    }
+}
