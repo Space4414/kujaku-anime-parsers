@@ -2,6 +2,7 @@ package com.space4414.kujaku.anime.sources.onetwothreeanime
 
 import com.space4414.kujaku.anime.model.SubtitleTrack
 import com.space4414.kujaku.anime.model.VideoSource
+import com.space4414.kujaku.anime.playback.OneTwoThreeAnimeHlsTransformer
 import com.space4414.kujaku.anime.net.ParserHttpClient
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -155,8 +156,13 @@ internal class OneTwoThreeAnimeVideoResolver(
                     continue
                 }
                 val playlist = runCatching { http.get(source.url, source.headers).body }.getOrNull()
-                val variants = playlist?.let {
-                    OneTwoThreeAnimeHlsParser.parseMasterPlaylist(it, source.url, source.headers)
+                val variants = playlist?.let { body ->
+                    val normalized = if (OneTwoThreeAnimeHlsTransformer.isEchovideoOrigin(source.headers["Origin"])) {
+                        OneTwoThreeAnimeHlsTransformer.transformPlaylist(body)
+                    } else {
+                        body
+                    }
+                    OneTwoThreeAnimeHlsParser.parseMasterPlaylist(normalized, source.url, source.headers)
                 }.orEmpty()
                 if (variants.isEmpty()) {
                     expanded += source
@@ -192,11 +198,16 @@ internal class OneTwoThreeAnimeVideoResolver(
         return result.values.toList()
     }
 
-    private fun playerHeaders(referer: String): Map<String, String> = mapOf(
-        "User-Agent" to (siteHeaders["User-Agent"] ?: DEFAULT_USER_AGENT),
-        "Referer" to referer,
-        "Accept" to "*/*",
-    )
+    private fun playerHeaders(referer: String): Map<String, String> {
+        val parsedReferer = referer.toHttpUrlOrNull()
+        val normalizedReferer = if (referer.endsWith("/")) referer else "$referer/"
+        return buildMap {
+            put("User-Agent", siteHeaders["User-Agent"] ?: DEFAULT_USER_AGENT)
+            put("Referer", normalizedReferer)
+            put("Accept", "*/*")
+            parsedReferer?.let { put("Origin", "${it.scheme}://${it.host}") }
+        }
+    }
 
     private fun resolveUrl(value: String): HttpUrl? {
         value.toHttpUrlOrNull()?.let { return it }

@@ -45,6 +45,15 @@ Shared playback utility:
 - Verify JitPack successfully builds and publishes the latest commit before updating the Kujaku app dependency pin. Do not assume the publication is available just because the source CI passes.
 - Preserve the library's public Maven coordinates unless the app integration is deliberately changed in both repositories.
 
+## 123Anime Echovideo playlist behavior now covered
+
+- The current upstream Aniyomi 123Anime extractor documents that the Echovideo player may return numeric-byte-encoded HLS playlists and media playlists with premature `#EXT-X-ENDLIST` tags.
+- `playback/OneTwoThreeAnimeHlsTransformer.kt` now independently decodes numeric UTF-8 playlist bytes only when they form a valid `#EXTM3U` document, then normalizes ENDLIST placement for media playlists.
+- `OneTwoThreeAnimeVideoResolver` preserves normalized `Referer` and `Origin` headers and applies the transform before parsing an Echovideo master playlist.
+- The app's Media3 proxy applies the same transform only when the selected source's `Origin` is `https://play2.echovideo.ru`.
+- The behavior is regression-tested with synthetic fixtures. It has not yet been validated against a freshly captured live playlist from the current site.
+- Upstream behavioral reference: https://github.com/yuzono/anime-extensions/tree/master/src/en/onetwothreeanime (Apache-2.0). Do not copy source code; preserve the independent implementation.
+
 ## Current limitations and next work
 
 1. Verify the JitPack artifact for the latest branch commit. If it fails, inspect its build log and fix publication/build configuration before changing the app pin.
