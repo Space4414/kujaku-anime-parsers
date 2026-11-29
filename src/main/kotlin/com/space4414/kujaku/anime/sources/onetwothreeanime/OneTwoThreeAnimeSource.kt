@@ -63,7 +63,10 @@ class OneTwoThreeAnimeSource(
             .toString()
         val payload = JSONObject(http.get(url, headers).body)
         val html = payload.optString("html")
-        return OneTwoThreeAnimeParser.parseEpisodes(html, anime.id)
+        return OneTwoThreeAnimeParser.parseEpisodes(html, anime.id).map { episode ->
+            val number = episode.number ?: return@map episode
+            episode.copy(url = "$slug/$number")
+        }
     }
 
     /**
