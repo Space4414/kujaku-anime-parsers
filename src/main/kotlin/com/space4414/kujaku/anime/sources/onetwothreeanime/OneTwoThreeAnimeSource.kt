@@ -222,8 +222,10 @@ internal object OneTwoThreeAnimeParser {
         return path.trim('/').substringAfterLast("/anime/", path.trim('/'))
     }
 
-    private fun isMediaUrl(value: String): Boolean =
-        value.startsWith("https://") || value.startsWith("http://")
-            .and(value.contains(".m3u8", true) || value.contains(".mp4", true))
-            .let { if (value.startsWith("https://")) value.contains(".m3u8", true) || value.contains(".mp4", true) else it }
+    private fun isMediaUrl(value: String): Boolean {
+        if (!value.startsWith("https://") && !value.startsWith("http://")) return false
+        val path = value.substringBefore('?').substringBefore('#')
+        return path.endsWith(".m3u8", ignoreCase = true) ||
+            path.endsWith(".mp4", ignoreCase = true)
+    }
 }
