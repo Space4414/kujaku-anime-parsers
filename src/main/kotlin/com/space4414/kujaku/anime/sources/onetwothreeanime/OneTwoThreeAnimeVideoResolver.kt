@@ -60,7 +60,7 @@ internal class OneTwoThreeAnimeVideoResolver(
         val response = runCatching {
             http.get(url, playerHeaders(referer.substringBefore("/hs/")))
         }.getOrNull() ?: return emptyList()
-        return parseSourcePayload(response.body, response.finalUrl)
+        return parseSourcePayload(response.body, referer.substringBefore("/hs/") + "/")
     }
 
     private fun parseSourcePayload(body: String, referer: String): List<VideoSource> {
