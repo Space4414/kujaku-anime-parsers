@@ -79,6 +79,15 @@ class OneTwoThreeAnimeHlsTransformerTest {
     }
 
     @Test
+    fun rejectsNumericPlaylistWithMalformedUtf8EvenWhenPrefixLooksValid() {
+        val malformedBytes = "#EXTM3U\n#EXTINF:4.0,\nsegment.ts\n".toByteArray(Charsets.UTF_8) +
+            byteArrayOf(0xFF.toByte())
+        val encoded = malformedBytes.joinToString("\n") { (it.toInt() and 0xff).toString() }
+
+        assertEquals(encoded, OneTwoThreeAnimeHlsTransformer.transformPlaylist(encoded))
+    }
+
+    @Test
     fun identifiesOnlyTheEchovideoPlayerOrigin() {
         assertEquals(true, OneTwoThreeAnimeHlsTransformer.isEchovideoOrigin("https://play2.echovideo.ru/"))
         assertEquals(false, OneTwoThreeAnimeHlsTransformer.isEchovideoOrigin("https://cdn.example/"))
