@@ -60,7 +60,7 @@ internal object OneTwoThreeAnimeHlsParser {
 
     private fun parseAttributes(value: String): Map<String, String> {
         val attributes = linkedMapOf<String, String>()
-        val regex = Regex("""(?:^|,)\\s*([A-Z0-9-]+)=(\"[^\"]*\"|[^,]*)""", RegexOption.IGNORE_CASE)
+        val regex = Regex("""(?:^|,)\s*([A-Z0-9-]+)=("[^"]*"|[^,]*)""", RegexOption.IGNORE_CASE)
         regex.findAll(value).forEach { match ->
             attributes[match.groupValues[1].uppercase()] =
                 match.groupValues[2].trim().removeSurrounding("\"")
