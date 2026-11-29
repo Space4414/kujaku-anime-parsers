@@ -6,9 +6,9 @@ The goal is to keep website-specific scraping and stream extraction outside the 
 
 ## Project status
 
-**Foundation in progress.** Shared models, the source contract and registry, HTTP/HTML infrastructure, and a CI build are being established first.
+**First source adapter in progress: 123Anime.** The initial adapter supports catalogue search, anime details, episode listing, server discovery, and direct media URLs exposed by a player page. Some 123Anime playback servers use additional obfuscated player APIs and are not yet resolved; the adapter deliberately does not mislabel an iframe as a playable stream.
 
-The first planned website adapter is **123Anime**. Its implementation will follow verification of the canonical site URL, current page structure, and playback flow. This project does not assume or invent a source URL or API endpoint.
+The 123Anime base URL defaults to `https://123animehub.cc` and can be overridden when constructing `OneTwoThreeAnimeSource`, because source domains and mirrors can change.
 
 ## Architecture
 
@@ -30,6 +30,10 @@ Each source implements search, details, episode listing, and video-source extrac
 gradle check
 ```
 
-## License
+## Adding a source
 
-Apache License 2.0. See [LICENSE](LICENSE).
+Implement `AnimeSource`, provide a stable source ID and display name, then register the implementation with `AnimeSourceRegistry`. Keep selectors and site-specific response handling inside that adapter. Shared hoster logic belongs in reusable extractors.
+
+## Licensing and third-party sources
+
+This project is licensed under Apache License 2.0. That does **not** automatically relicense third-party parser implementations. Before adapting code from another project, verify the original repository and file-level licenses, preserve required notices, and document the upstream source and modifications. The 123Anime adapter in this branch is an independent implementation of the site's observed page and AJAX behavior, not a copy of an extension implementation.
