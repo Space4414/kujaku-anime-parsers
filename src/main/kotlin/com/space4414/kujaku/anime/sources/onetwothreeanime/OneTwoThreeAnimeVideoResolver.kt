@@ -37,9 +37,9 @@ internal class OneTwoThreeAnimeVideoResolver(
             return expandHlsSources(directSources)
         }
         val playerUrl = "$embedBase/hs/$token"
-        val playerHeaders = playerHeaders(embedBase)
+        val requestHeaders = playerHeaders(embedBase)
 
-        val jwPage = runCatching { http.get(playerUrl, playerHeaders).body }.getOrNull().orEmpty()
+        val jwPage = runCatching { http.get(playerUrl, requestHeaders).body }.getOrNull().orEmpty()
         val jwSources = parsePlayerPage(jwPage, "$embedBase/hs/getSources_z", embedBase)
             .ifEmpty {
                 parsePlayerPage(jwPage, "$embedBase/hs/getSources", embedBase)
@@ -47,14 +47,14 @@ internal class OneTwoThreeAnimeVideoResolver(
         if (jwSources.isNotEmpty()) return expandHlsSources(jwSources)
 
         val legacyUrl = "$playerUrl?pl_usn=1"
-        val legacyPage = runCatching { http.get(legacyUrl, playerHeaders).body }.getOrNull().orEmpty()
+        val legacyPage = runCatching { http.get(legacyUrl, requestHeaders).body }.getOrNull().orEmpty()
         val legacyPayload = Jsoup.parse(legacyPage).selectFirst("#sources")?.text().orEmpty()
         val legacySources = parseSourcePayload(legacyPayload, embedReferer)
         if (legacySources.isNotEmpty()) return expandHlsSources(legacySources)
 
         val alternatePlayerUrl = "$embedBase/sbv2/$token"
         val alternatePage = runCatching {
-            http.get(alternatePlayerUrl, playerHeaders).body
+            http.get(alternatePlayerUrl, requestHeaders).body
         }.getOrNull().orEmpty()
         val alternateSources = parsePlayerPage(
             alternatePage,
