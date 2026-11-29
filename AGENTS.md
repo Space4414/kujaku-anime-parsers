@@ -49,7 +49,7 @@ Shared playback utility:
 
 - The current upstream Aniyomi 123Anime extractor documents that the Echovideo player may return numeric-byte-encoded HLS playlists and media playlists with premature `#EXT-X-ENDLIST` tags.
 - `playback/OneTwoThreeAnimeHlsTransformer.kt` now independently decodes numeric UTF-8 playlist bytes only when they form a valid `#EXTM3U` document, then normalizes ENDLIST placement for media playlists.
-- `OneTwoThreeAnimeVideoResolver` preserves normalized `Referer` and `Origin` headers and applies the transform before parsing an Echovideo master playlist.
+- `OneTwoThreeAnimeVideoResolver` preserves the embed player's root `Referer` and `Origin` headers across JW, legacy, SubV2, and direct-media fallback paths, and applies the transform before parsing an Echovideo master playlist.
 - The app's Media3 proxy applies the same transform only when the selected source's `Origin` is `https://play2.echovideo.ru`.
 - The behavior is regression-tested with synthetic fixtures. It has not yet been validated against a freshly captured live playlist from the current site.
 - Upstream behavioral reference: https://github.com/yuzono/anime-extensions/tree/master/src/en/onetwothreeanime (Apache-2.0). Do not copy source code; preserve the independent implementation.
@@ -59,7 +59,7 @@ Shared playback utility:
 1. Verify the JitPack artifact for the latest branch commit. If it fails, inspect its build log and fix publication/build configuration before changing the app pin.
 2. Continue investigating the current `123animehub.cc` player flow. The current resolver supports known endpoint shapes but has not yet been proven against a fresh, real playback response end to end.
 3. Capture representative, sanitized player API and HLS playlist fixtures from the current site. Never commit live expiring tokens, cookies, credentials, or personal data.
-4. Determine whether any server uses a non-standard/obfuscated media playlist, transformed segment paths, special headers, AES key handling, or unusual byte ranges. Implement only behavior demonstrated by captured fixtures and tests.
+4. Validate the Echovideo numeric-playlist and ENDLIST behavior against a fresh, sanitized response from the current site. Then determine whether other servers use transformed segment paths, special headers, AES key handling, or unusual byte ranges. Implement only behavior demonstrated by captured fixtures and tests.
 5. Keep standard HLS rewriting generic. Put site-specific behavior in a clearly named 123Anime resolver/transformer rather than adding speculative heuristics to the shared rewriter.
 6. Validate direct HLS and MP4 sources, nested master playlists, media playlists, subtitles, encryption/key URIs, initialization maps, byte ranges, redirects, and seek behavior. App/device playback still requires real-world validation.
 
