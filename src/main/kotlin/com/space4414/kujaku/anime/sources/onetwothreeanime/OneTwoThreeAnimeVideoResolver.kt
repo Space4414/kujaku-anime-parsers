@@ -1,5 +1,6 @@
 package com.space4414.kujaku.anime.sources.onetwothreeanime
 
+import com.space4414.kujaku.anime.model.SubtitleTrack
 import com.space4414.kujaku.anime.model.VideoSource
 import com.space4414.kujaku.anime.net.ParserHttpClient
 import okhttp3.HttpUrl
@@ -80,6 +81,7 @@ internal class OneTwoThreeAnimeVideoResolver(
     private fun parseSourcePayload(body: String, referer: String): List<VideoSource> {
         if (body.isBlank()) return emptyList()
         val parsed = runCatching { JSONObject(body) }.getOrNull()
+        val subtitles = parsed?.let { parseSubtitleTracks(it, referer) }.orEmpty()
         val sources = parsed?.opt("sources") ?: parsed?.opt("data") ?: parsed
         val urls = linkedSetOf<Pair<String, String?>>()
 
@@ -133,6 +135,7 @@ internal class OneTwoThreeAnimeVideoResolver(
                     "video/mp4"
                 },
                 headers = playerHeaders(referer),
+                subtitles = subtitles,
             )
         }
     }
@@ -151,6 +154,26 @@ internal class OneTwoThreeAnimeVideoResolver(
             if (variants.isEmpty()) expanded += source else expanded += variants
         }
         return expanded.distinctBy { it.url }
+    }
+
+    internal fun parseSubtitleTracks(payload: JSONObject, referer: String): List<SubtitleTrack> {
+        val tracks = payload.optJSONArray("tracks") ?: payload.optJSONArray("captions") ?: return emptyList()
+        val base = referer.toHttpUrlOrNull() ?: return emptyList()
+        val result = linkedMapOf<String, SubtitleTrack>()
+        for (index in 0 until tracks.length()) {
+            val item = tracks.optJSONObject(index) ?: continue
+            val kind = item.optString("kind").ifBlank { item.optString("type") }
+            if (kind.isNotBlank() && !kind.contains("subtitle", true) && !kind.contains("caption", true)) continue
+            val rawUrl = sequenceOf("file", "url", "src").map { item.optString(it) }.firstOrNull { it.isNotBlank() } ?: continue
+            val resolved = base.resolve(rawUrl)?.toString() ?: continue
+            val parsedUrl = resolved.toHttpUrlOrNull() ?: continue
+            if (parsedUrl.scheme != "http" && parsedUrl.scheme != "https") continue
+            val format = parsedUrl.encodedPath.substringAfterLast(".", "").takeIf(String::isNotBlank)
+            if (format != null && format.lowercase() !in setOf("vtt", "srt", "ass", "ssa", "ttml", "xml")) continue
+            val language = sequenceOf("language", "srclang", "label", "name").map { item.optString(it) }.firstOrNull { it.isNotBlank() } ?: "Unknown"
+            result.putIfAbsent(resolved, SubtitleTrack(resolved, language, format))
+        }
+        return result.values.toList()
     }
 
     private fun playerHeaders(referer: String): Map<String, String> = mapOf(
