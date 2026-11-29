@@ -66,11 +66,8 @@ class OneTwoThreeAnimeSource(
     }
 
     /**
-     * Resolves direct media URLs exposed by a server's player page.
-     *
-     * Some 123Anime servers use additional obfuscated player APIs and are intentionally not
-     * reported as playable until their resolver can be verified. Returning an empty list is
-     * preferable to handing the player an unverified iframe URL.
+     * Resolves the site's embed wrapper and its supported player API variants.
+     * Unknown hosts and iframe-only pages are not treated as playable media.
      */
     override suspend fun getVideoSources(episode: Episode): List<VideoSource> {
         val parts = episode.url.trim('/').split('/')
@@ -85,18 +82,19 @@ class OneTwoThreeAnimeSource(
         val serverHtml = runCatching {
             JSONObject(http.get(serverUrl, headers).body).optString("html")
         }.getOrNull().orEmpty()
-        val serverIds = OneTwoThreeAnimeParser.parseServerTabs(serverHtml)
 
-        return serverIds.flatMap { (_, serverId) ->
+        val servers = OneTwoThreeAnimeParser.parseServerTabs(serverHtml)
+        return servers.flatMap { (label, serverId) ->
             runCatching {
                 val infoUrl = "$origin/ajax/episode/info".toHttpUrl().newBuilder()
                     .addQueryParameter("epr", "$animeSlug/$episodeNumber/$serverId")
                     .build()
                     .toString()
                 val info = JSONObject(http.get(infoUrl, headers).body)
-                val target = info.optString("target").takeIf(String::isNotBlank) ?: return@runCatching emptyList()
-                val playerDocument = http.get(target, headers + ("Referer" to "$origin/"))
-                OneTwoThreeAnimeParser.parseDirectMedia(playerDocument.body, playerDocument.finalUrl)
+                val target = info.optString("target").takeIf(String::isNotBlank)
+                    ?: return@runCatching emptyList()
+
+                OneTwoThreeAnimeVideoResolver(http, headers).resolve(target, label)
             }.getOrDefault(emptyList())
         }.distinctBy { it.url }
     }
