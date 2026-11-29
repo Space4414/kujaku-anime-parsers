@@ -37,7 +37,7 @@ object OneTwoThreeAnimeHlsTransformer {
         }
         val decoded = ByteArray(values.size) { values[it].toByte() }
             .toString(Charsets.UTF_8)
-            .trimStart('\uFEFF')
+            .removePrefix(0xFEFF.toChar().toString())
 
         return decoded.takeIf { it.trimStart().startsWith("#EXTM3U") } ?: body
     }
