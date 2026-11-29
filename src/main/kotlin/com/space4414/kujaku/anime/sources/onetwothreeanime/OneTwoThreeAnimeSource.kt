@@ -63,7 +63,10 @@ class OneTwoThreeAnimeSource(
             .toString()
         val payload = JSONObject(http.get(url, headers).body)
         val html = payload.optString("html")
-        return OneTwoThreeAnimeParser.parseEpisodes(html, anime.id)
+        return OneTwoThreeAnimeParser.parseEpisodes(html, anime.id).map { episode ->
+            val number = episode.number ?: return@map episode
+            episode.copy(url = "$slug/$number")
+        }
     }
 
     /**
@@ -82,7 +85,7 @@ class OneTwoThreeAnimeSource(
             .toString()
         val serverHtml = runCatching {
             JSONObject(http.get(serverUrl, headers).body).optString("html")
-        }.getOrNull().orEmpty()
+        }.onFailure { if (it is java.util.concurrent.CancellationException) throw it }.getOrNull().orEmpty()
 
         val servers = OneTwoThreeAnimeParser.parseServerTabs(serverHtml)
         return servers.flatMap { (_, serverId) ->
@@ -96,7 +99,7 @@ class OneTwoThreeAnimeSource(
                     ?: return@runCatching emptyList()
 
                 OneTwoThreeAnimeVideoResolver(http, headers).resolve(target)
-            }.getOrDefault(emptyList())
+            }.onFailure { if (it is java.util.concurrent.CancellationException) throw it }.getOrDefault(emptyList())
         }.distinctBy { it.url }
     }
 

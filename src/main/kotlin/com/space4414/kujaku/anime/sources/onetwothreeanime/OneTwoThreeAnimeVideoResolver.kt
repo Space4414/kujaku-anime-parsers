@@ -24,7 +24,7 @@ internal class OneTwoThreeAnimeVideoResolver(
         val embedUrl = resolveUrl(target) ?: return emptyList()
         val wrapper = runCatching {
             http.get(embedUrl.toString(), siteHeaders + ("Referer" to siteHeaders["Referer"].orEmpty()))
-        }.getOrNull() ?: return emptyList()
+        }.onFailure { if (it is java.util.concurrent.CancellationException) throw it }.getOrNull() ?: return emptyList()
 
         val embedBase = embedUrl.newBuilder().encodedPath("/").query(null).fragment(null).build()
             .toString().trimEnd('/')
@@ -39,7 +39,7 @@ internal class OneTwoThreeAnimeVideoResolver(
         val playerUrl = "$embedBase/hs/$token"
         val requestHeaders = playerHeaders(embedBase)
 
-        val jwPage = runCatching { http.get(playerUrl, requestHeaders).body }.getOrNull().orEmpty()
+        val jwPage = runCatching { http.get(playerUrl, requestHeaders).body }.onFailure { if (it is java.util.concurrent.CancellationException) throw it }.onFailure { if (it is java.util.concurrent.CancellationException) throw it }.getOrNull().orEmpty()
         val jwSources = parsePlayerPage(jwPage, "$embedBase/hs/getSources_z", embedBase)
             .ifEmpty {
                 parsePlayerPage(jwPage, "$embedBase/hs/getSources", embedBase)
@@ -47,7 +47,7 @@ internal class OneTwoThreeAnimeVideoResolver(
         if (jwSources.isNotEmpty()) return expandHlsSources(jwSources)
 
         val legacyUrl = "$playerUrl?pl_usn=1"
-        val legacyPage = runCatching { http.get(legacyUrl, requestHeaders).body }.getOrNull().orEmpty()
+        val legacyPage = runCatching { http.get(legacyUrl, requestHeaders).body }.onFailure { if (it is java.util.concurrent.CancellationException) throw it }.getOrNull().orEmpty()
         val legacyPayload = Jsoup.parse(legacyPage).selectFirst("#sources")?.text().orEmpty()
         val legacySources = parseSourcePayload(legacyPayload, embedReferer)
         if (legacySources.isNotEmpty()) return expandHlsSources(legacySources)
@@ -159,7 +159,7 @@ internal class OneTwoThreeAnimeVideoResolver(
                     expanded += source
                     continue
                 }
-                val playlist = runCatching { http.get(source.url, source.headers).body }.getOrNull()
+                val playlist = runCatching { http.get(source.url, source.headers).body }.onFailure { if (it is java.util.concurrent.CancellationException) throw it }.getOrNull()
                 val variants = playlist?.let { body ->
                     val normalized = if (OneTwoThreeAnimeHlsTransformer.isEchovideoOrigin(source.headers["Origin"])) {
                         OneTwoThreeAnimeHlsTransformer.transformPlaylist(body)
