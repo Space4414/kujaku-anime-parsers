@@ -1,0 +1,72 @@
+package com.space4414.kujaku.anime.sources.onetwothreeanime
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class OneTwoThreeAnimeHlsParserTest {
+    @Test
+    fun extractsRelativeAndAbsoluteVariantsWithQuality() {
+        val playlist = """
+            #EXTM3U
+            #EXT-X-VERSION:3
+            #EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360
+            360/index.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=1800000,RESOLUTION=1280x720
+            https://cdn.example/video/720/index.m3u8
+        """.trimIndent()
+
+        val result = OneTwoThreeAnimeHlsParser.parseMasterPlaylist(
+            playlist,
+            "https://player.example/hls/master.m3u8",
+            mapOf("Referer" to "https://player.example/"),
+        )
+
+        assertEquals(2, result.size)
+        assertEquals("https://player.example/hls/360/index.m3u8", result[0].url)
+        assertEquals("360p", result[0].quality)
+        assertEquals("https://cdn.example/video/720/index.m3u8", result[1].url)
+        assertEquals("720p", result[1].quality)
+        assertEquals("https://player.example/", result[0].headers["Referer"])
+    }
+
+    @Test
+    fun supportsQuotedNamesContainingCommas() {
+        val playlist = """
+            #EXTM3U
+            #EXT-X-STREAM-INF:BANDWIDTH=2400000,NAME="HD, 1080p",RESOLUTION=1920x1080
+            hd.m3u8
+        """.trimIndent()
+
+        val result = OneTwoThreeAnimeHlsParser.parseMasterPlaylist(
+            playlist,
+            "https://cdn.example/master.m3u8",
+        )
+
+        assertEquals(1, result.size)
+        assertEquals("HD, 1080p", result.single().quality)
+    }
+
+    @Test
+    fun ignoresMediaPlaylistsAndInvalidVariantTargets() {
+        val media = """
+            #EXTM3U
+            #EXT-X-TARGETDURATION:8
+            #EXTINF:8,
+            segment.ts
+            #EXT-X-ENDLIST
+        """.trimIndent()
+        val invalid = """
+            #EXTM3U
+            #EXT-X-STREAM-INF:BANDWIDTH=100000
+            javascript:alert(1)
+        """.trimIndent()
+
+        assertTrue(OneTwoThreeAnimeHlsParser.parseMasterPlaylist(
+            media, "https://cdn.example/media.m3u8"
+        ).isEmpty())
+        assertTrue(OneTwoThreeAnimeHlsParser.parseMasterPlaylist(
+            invalid, "https://cdn.example/master.m3u8"
+        ).isEmpty())
+    }
+}
