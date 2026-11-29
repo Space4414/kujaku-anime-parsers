@@ -219,7 +219,8 @@ internal object OneTwoThreeAnimeParser {
     fun slugFrom(value: String): String {
         val path = runCatching { value.toHttpUrl().encodedPath }.getOrNull()
             ?: value.substringBefore('?').substringBefore('#')
-        return path.trim('/').substringAfterLast("/anime/", path.trim('/'))
+        val normalized = path.trim('/')
+        return if (normalized.startsWith("anime/")) normalized.removePrefix("anime/") else normalized
     }
 
     private fun isMediaUrl(value: String): Boolean {
