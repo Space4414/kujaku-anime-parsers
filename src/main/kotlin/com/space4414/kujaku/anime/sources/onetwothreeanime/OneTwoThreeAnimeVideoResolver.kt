@@ -18,7 +18,7 @@ internal class OneTwoThreeAnimeVideoResolver(
     private val http: ParserHttpClient,
     private val siteHeaders: Map<String, String>,
 ) {
-    suspend fun resolve(target: String, serverLabel: String): List<VideoSource> {
+    suspend fun resolve(target: String): List<VideoSource> {
         val embedUrl = resolveUrl(target) ?: return emptyList()
         val wrapper = runCatching {
             http.get(embedUrl.toString(), siteHeaders + ("Referer" to siteHeaders["Referer"].orEmpty()))
