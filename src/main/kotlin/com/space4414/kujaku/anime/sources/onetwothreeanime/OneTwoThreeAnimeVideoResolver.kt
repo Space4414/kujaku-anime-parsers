@@ -47,7 +47,21 @@ internal class OneTwoThreeAnimeVideoResolver(
         val legacySources = parseSourcePayload(legacyPayload, legacyUrl)
         if (legacySources.isNotEmpty()) return legacySources
 
-        return OneTwoThreeAnimeParser.parseDirectMedia(jwPage.ifBlank { legacyPage }, playerUrl)
+        val alternatePlayerUrl = "$embedBase/sbv2/$token"
+        val alternatePage = runCatching {
+            http.get(alternatePlayerUrl, playerHeaders).body
+        }.getOrNull().orEmpty()
+        val alternateSources = parsePlayerPage(
+            alternatePage,
+            "$embedBase/sbv2/getSources",
+            alternatePlayerUrl,
+        )
+        if (alternateSources.isNotEmpty()) return alternateSources
+
+        return OneTwoThreeAnimeParser.parseDirectMedia(
+            jwPage.ifBlank { legacyPage.ifBlank { alternatePage } },
+            playerUrl,
+        )
     }
 
     private suspend fun parsePlayerPage(
