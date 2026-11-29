@@ -61,11 +61,15 @@ class OneTwoThreeAnimeSource(
             .addQueryParameter("id", slug)
             .build()
             .toString()
-        val payload = JSONObject(http.get(url, headers).body)
+        val body = http.get(url, headers).body
+        check(body.trimStart().startsWith("{")) {
+            "123Anime episode endpoint returned non-JSON for slug=$slug (length=${body.length})"
+        }
+        val payload = JSONObject(body)
         val html = payload.optString("html").takeIf { it.isNotBlank() }
             ?: throw IllegalStateException("123Anime episode response contained no HTML for slug=$slug")
         return OneTwoThreeAnimeParser.parseEpisodes(html, anime.id).also { episodes ->
-            check(episodes.isNotEmpty()) { "123Anime episode markup contained no episode links for slug=$slug" }
+            check(episodes.isNotEmpty()) { "123Anime episode markup contained no episode links for slug=$slug (htmlLength=${html.length})" }
         }.map { episode ->
             val number = episode.number ?: return@map episode
             episode.copy(url = "$slug/$number")
