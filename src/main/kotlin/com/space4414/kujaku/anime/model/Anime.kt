@@ -25,6 +25,9 @@ data class VideoSource(
     val mimeType: String? = null,
     val headers: Map<String, String> = emptyMap(),
     val subtitles: List<SubtitleTrack> = emptyList(),
+    val audioTracks: List<AudioTrack> = emptyList(),
 )
+
+data class AudioTrack(val url: String, val language: String)
 
 data class SubtitleTrack(val url: String, val language: String, val format: String? = null)
