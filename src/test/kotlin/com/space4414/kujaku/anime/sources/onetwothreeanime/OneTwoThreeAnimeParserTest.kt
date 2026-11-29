@@ -106,6 +106,28 @@ class OneTwoThreeAnimeParserTest {
     }
 
     @Test
+    fun extractsSubtitleTracksFromDirectPlayerHtml() {
+        val document = Jsoup.parse(
+            """
+            <video>
+              <track kind="subtitles" src="/captions/en.vtt" srclang="en" label="English">
+              <track kind="captions" src="https://cdn.example/ja.srt" srclang="ja">
+              <track kind="metadata" src="/metadata.json">
+            </video>
+            """.trimIndent(),
+            "https://player.example/watch",
+        )
+
+        val tracks = OneTwoThreeAnimeParser.parseSubtitleTracks(document)
+
+        assertEquals(2, tracks.size)
+        assertEquals("https://player.example/captions/en.vtt", tracks[0].url)
+        assertEquals("en", tracks[0].language)
+        assertEquals("https://cdn.example/ja.srt", tracks[1].url)
+        assertEquals("ja", tracks[1].language)
+    }
+
+    @Test
     fun extractsSlugFromAnimeAndEpisodePaths() {
         assertEquals("sample-show", OneTwoThreeAnimeParser.slugFrom("https://123animehub.cc/anime/sample-show"))
         assertEquals("sample-show/4", OneTwoThreeAnimeParser.slugFrom("sample-show/4"))
