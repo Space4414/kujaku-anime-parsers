@@ -8,65 +8,54 @@
 - Use JDK 17. Run `./gradlew check` (or `gradle check` if the wrapper is unavailable) and add regression tests for parser changes.
 - Do not merge pull requests. The owner controls merges.
 
-## Active work and GitHub state
+## Active GitHub state
 
 - Active PR: [#3 Add initial 123Anime source adapter](https://github.com/Space4414/kujaku-anime-parsers/pull/3).
 - Working branch: `feature/123anime-source`, base: `main`.
 - PR #3 is draft, open, and unmerged. Continue on this branch unless the owner directs otherwise.
-- Latest known feature implementation commit before JitPack publication configuration: `f812a17be7a35d9c23ddbc49477a8ed300ec9aee`.
-- The owner reported the parser PR CI green on 2026-11-29. Always inspect the latest GitHub Actions run before claiming current CI status.
-- This library is being consumed by Kujaku PR #40. Keep the app's dependency pin synchronized to a verified parser commit.
+- Latest verified branch head at this handoff: `c56a12c58044ec2291e8626109cb6e51ec9401e2`.
+- GitHub Actions Build run `46236954150` completed successfully for that exact head commit on 2026-11-29.
+- Recheck PR metadata and the newest workflow run before making claims about status. Never merge without explicit owner approval.
+- The Kujaku Android integration is tracked separately in [Space4414/Kujaku PR #40](https://github.com/Space4414/Kujaku/pull/40). Keep its dependency pin synchronized to a verified parser commit; do not modify that repository unless asked.
 
 ## Implemented 123Anime functionality
 
-Source implementation:
-- `src/main/kotlin/com/space4414/kujaku/anime/sources/onetwothreeanime/OneTwoThreeAnimeSource.kt`
-- Search, anime details, AJAX episode-list parsing, server-tab discovery, and video-source resolution.
-- Default base URL is `https://123animehub.cc`; callers can override it for verified mirrors.
-- The adapter follows the site's `/ajax/film/sv` and `/ajax/episode/info` endpoints and delegates embed resolution to `OneTwoThreeAnimeVideoResolver`.
-- It deliberately does not return iframe URLs as playable media.
+- `OneTwoThreeAnimeSource`: search, anime details, AJAX episode listing, server-tab discovery, and video-source resolution.
+- `OneTwoThreeAnimeVideoResolver`: observed embed wrapper token extraction (`zrpart2` / `/hs/<token>`), JW-style `/hs/getSources_z` and `/hs/getSources`, legacy `?pl_usn=1` payloads, alternate `/sbv2` player API, and direct media fallback.
+- Extracts HLS/MP4 URLs and subtitle tracks from player JSON and HTML. Iframe URLs are not returned as playable sources.
+- `OneTwoThreeAnimeHlsParser`: standard HLS master variants, quality labels, subtitle renditions, and bounded nested master expansion.
+- `HlsPlaylistRewriter`: generic URI-line and URI-attribute rewriting for keys, maps, renditions, iframe playlists, low-latency parts/preload hints, and relative URLs. The caller supplies the URL mapper.
+- `OneTwoThreeAnimeHlsTransformer`: host-specific Echovideo handling, isolated from generic HLS rewriting.
 
-Resolver and HLS parsing:
-- `OneTwoThreeAnimeVideoResolver.kt` handles observed embed wrapper token extraction (`zrpart2` / `/hs/<token>`), JW-style `/hs/getSources_z` and `/hs/getSources` requests, legacy `?pl_usn=1` payloads, and the alternate `/sbv2` player endpoint.
-- It extracts direct HLS/MP4 URLs and subtitle tracks exposed by player JSON or HTML.
-- `OneTwoThreeAnimeHlsParser.kt` parses standard HLS master playlists, quality variants, and subtitle rendition groups. Nested standard master playlists are expanded to a bounded depth.
-- Regression tests cover parser selectors, resolver payloads, HLS variants, subtitle tracks, and playlist rewriting. Check the current test tree before adding duplicate tests.
+## Echovideo behavior and limitations
 
-Shared playback utility:
-- `src/main/kotlin/com/space4414/kujaku/anime/playback/HlsPlaylistRewriter.kt` rewrites HLS URI lines and URI attributes using a caller-supplied URL mapper.
-- It resolves relative URLs and covers common HLS references including keys, initialization maps, media renditions, iframe playlists, and low-latency parts/preload hints.
-- It does not run a proxy server, fetch media, decrypt content, or implement any host-specific obfuscation.
+- The observed player origin is `https://play2.echovideo.ru`. The resolver and app proxy should apply the site-specific playlist transform only for this origin.
+- The transformer decodes newline-separated decimal byte values only if they form a valid UTF-8 `#EXTM3U` playlist. UTF-8 decoding must reject malformed byte sequences rather than silently replacing them.
+- For media playlists containing `#EXTINF`, premature `#EXT-X-ENDLIST` markers are removed and one terminal marker is appended. Master playlists are not modified by this rule.
+- Player-root `Referer` and `Origin` headers are retained for stream requests.
+- Regression tests use synthetic fixtures. No fresh live playlist fixture or end-to-end device playback validation has been committed.
+- No AES decryption, CDN access-control bypass, or unobserved segment URL transformation is implemented or claimed.
+- Behavioral reference: https://github.com/yuzono/anime-extensions/tree/master/src/en/onetwothreeanime. Keep this implementation independent and respect upstream licensing.
 
 ## JitPack publication
 
-- Kujaku consumes this library as `com.github.Space4414:kujaku-anime-parsers:<commit>`.
-- The initial app CI failure was caused by Gradle being unable to resolve `com.github.Space4414:kujaku-anime-parsers:f812a17`.
-- The project previously lacked an explicit Maven publication and Java 17 JitPack configuration. The active branch now configures the `maven-publish` plugin/publication in `build.gradle.kts` and adds `jitpack.yml` with `openjdk17`.
-- Verify JitPack successfully builds and publishes the latest commit before updating the Kujaku app dependency pin. Do not assume the publication is available just because the source CI passes.
-- Preserve the library's public Maven coordinates unless the app integration is deliberately changed in both repositories.
+- Maven coordinate: `com.github.Space4414:kujaku-anime-parsers:<commit>`.
+- The branch includes a Java 17 JitPack configuration (`jitpack.yml`) and Maven publication setup in `build.gradle.kts`.
+- Source CI success does not prove that the artifact is available from JitPack. Verify JitPack publication/build logs before changing the app dependency pin.
+- Preserve the public Maven coordinates unless the app integration is deliberately changed in both repositories.
 
-## 123Anime Echovideo playlist behavior now covered
+## Next work
 
-- The current upstream Aniyomi 123Anime extractor documents that the Echovideo player may return numeric-byte-encoded HLS playlists and media playlists with premature `#EXT-X-ENDLIST` tags.
-- `playback/OneTwoThreeAnimeHlsTransformer.kt` now independently decodes numeric UTF-8 playlist bytes only when they form a valid `#EXTM3U` document, then normalizes ENDLIST placement for media playlists.
-- `OneTwoThreeAnimeVideoResolver` preserves the embed player's root `Referer` and `Origin` headers across JW, legacy, SubV2, and direct-media fallback paths, and applies the transform before parsing an Echovideo master playlist.
-- The app's Media3 proxy applies the same transform only when the selected source's `Origin` is `https://play2.echovideo.ru`.
-- The behavior is regression-tested with synthetic fixtures. It has not yet been validated against a freshly captured live playlist from the current site.
-- Upstream behavioral reference: https://github.com/yuzono/anime-extensions/tree/master/src/en/onetwothreeanime (Apache-2.0). Do not copy source code; preserve the independent implementation.
-
-## Current limitations and next work
-
-1. Verify the JitPack artifact for the latest branch commit. If it fails, inspect its build log and fix publication/build configuration before changing the app pin.
-2. Continue investigating the current `123animehub.cc` player flow. The current resolver supports known endpoint shapes but has not yet been proven against a fresh, real playback response end to end.
-3. Capture representative, sanitized player API and HLS playlist fixtures from the current site. Never commit live expiring tokens, cookies, credentials, or personal data.
-4. Validate the Echovideo numeric-playlist and ENDLIST behavior against a fresh, sanitized response from the current site. Then determine whether other servers use transformed segment paths, special headers, AES key handling, or unusual byte ranges. Implement only behavior demonstrated by captured fixtures and tests.
-5. Keep standard HLS rewriting generic. Put site-specific behavior in a clearly named 123Anime resolver/transformer rather than adding speculative heuristics to the shared rewriter.
-6. Validate direct HLS and MP4 sources, nested master playlists, media playlists, subtitles, encryption/key URIs, initialization maps, byte ranges, redirects, and seek behavior. App/device playback still requires real-world validation.
+1. Capture fresh, sanitized player API and HLS playlist fixtures from the current live site. Never commit expiring tokens, cookies, credentials, or personal data.
+2. Validate the Echovideo numeric playlist and premature ENDLIST behavior against those fresh responses.
+3. Determine from captured evidence whether other servers require special segment paths, headers, AES key handling, initialization map handling, byte ranges, or redirect behavior. Implement only demonstrated behavior with tests.
+4. Validate search/detail/episode parsing against current site markup and add fixtures for any gaps.
+5. End-to-end test direct HLS and MP4, nested master playlists, media playlists, subtitles, encryption/key URIs, initialization maps, byte ranges, redirects, and seeking in the app.
+6. Update this guide whenever implementation state, dependency pins, CI status, or next steps change.
 
 ## Engineering rules
 
-- Treat network response content as untrusted input. Handle missing fields, malformed JSON/HTML, redirects, and unsupported hosts without crashing the whole source flow.
-- Preserve request headers/referers required by the host and avoid logging sensitive query tokens.
-- Keep parser logic testable with pure parsing helpers and deterministic fixtures.
-- Do not copy third-party parser source code. Verify licenses before adapting any implementation and preserve required notices.
-- Update this file when implementation state, dependency pins, or next steps change.
+- Treat network responses as untrusted input. Handle missing fields, malformed JSON/HTML, redirects, and unsupported hosts without crashing the whole source flow.
+- Preserve required request headers and avoid logging sensitive query tokens.
+- Keep parsing helpers deterministic and independently testable.
+- Do not copy third-party parser source code. Verify licenses and preserve required notices when referencing/adapting behavior.
