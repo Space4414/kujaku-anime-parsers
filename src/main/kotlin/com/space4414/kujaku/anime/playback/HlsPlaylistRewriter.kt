@@ -11,7 +11,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  * decode host-specific obfuscation. Those responsibilities belong to the playback host.
  */
 object HlsPlaylistRewriter {
-    private val uriAttribute = Regex("""(?i)(\\bURI\\s*=\\s*)("([^"]*)"|([^,\\s]*))""")
+    private val uriAttribute = Regex("""(?i)(\bURI\s*=\s*)("([^"]*)"|([^,\s]*))""")
 
     /**
      * Rewrites media/variant URI lines and URI attributes such as EXT-X-KEY, EXT-X-MAP,
