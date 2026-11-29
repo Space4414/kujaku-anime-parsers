@@ -66,7 +66,7 @@ class OneTwoThreeAnimeHlsTransformerTest {
             #EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360
             360/index.m3u8
         """.trimIndent()
-        val nonNumeric = "not a playlist\\n123\\n256"
+        val nonNumeric = "not a playlist\n123\n256"
 
         assertEquals(master, OneTwoThreeAnimeHlsTransformer.transformPlaylist(master))
         assertEquals(nonNumeric, OneTwoThreeAnimeHlsTransformer.transformPlaylist(nonNumeric))
@@ -74,7 +74,7 @@ class OneTwoThreeAnimeHlsTransformerTest {
 
     @Test
     fun rejectsNumericBytesThatDoNotDecodeToAnHlsPlaylist() {
-        val invalid = "65\\n66\\n67"
+        val invalid = "65\n66\n67"
         assertEquals(invalid, OneTwoThreeAnimeHlsTransformer.transformPlaylist(invalid))
     }
 

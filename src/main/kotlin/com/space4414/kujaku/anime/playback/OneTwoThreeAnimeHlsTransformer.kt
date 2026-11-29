@@ -37,7 +37,7 @@ object OneTwoThreeAnimeHlsTransformer {
         }
         val decoded = ByteArray(values.size) { values[it].toByte() }
             .toString(Charsets.UTF_8)
-            .trimStart('\\uFEFF')
+            .trimStart('\uFEFF')
 
         return decoded.takeIf { it.trimStart().startsWith("#EXTM3U") } ?: body
     }
@@ -51,8 +51,8 @@ object OneTwoThreeAnimeHlsTransformer {
         val withoutPrematureEndMarkers = lines.filterNot {
             it.trim().equals("#EXT-X-ENDLIST", ignoreCase = true)
         }
-        val content = withoutPrematureEndMarkers.joinToString("\\n").trimEnd()
+        val content = withoutPrematureEndMarkers.joinToString("\n").trimEnd()
         if (content.isEmpty()) return body
-        return "$content\\n#EXT-X-ENDLIST\\n"
+        return "$content\n#EXT-X-ENDLIST\n"
     }
 }
