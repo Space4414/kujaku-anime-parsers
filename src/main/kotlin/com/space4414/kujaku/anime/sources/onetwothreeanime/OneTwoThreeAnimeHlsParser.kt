@@ -20,6 +20,7 @@ internal object OneTwoThreeAnimeHlsParser {
                 if (attributes["TYPE"].equals("SUBTITLES", ignoreCase = true)) {
                     val group = attributes["GROUP-ID"].orEmpty()
                     val uri = attributes["URI"].orEmpty()
+                    if (uri.isBlank()) continue
                     val resolved = base.resolve(uri)?.toString()
                     val parsed = resolved?.toHttpUrlOrNull()
                     if (group.isNotBlank() && parsed != null && (parsed.scheme == "http" || parsed.scheme == "https")) {
