@@ -1,5 +1,8 @@
 package com.space4414.kujaku.anime.playback
 
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+
 /**
  * Normalizes the non-standard HLS playlist format observed on 123Anime's
  * Echovideo-backed player. This is intentionally separate from the generic
@@ -7,8 +10,8 @@ package com.space4414.kujaku.anime.playback
  *
  * Some Echovideo responses encode the complete UTF-8 playlist as one decimal
  * byte value per line. The media playlist can also contain premature
- * #EXT-X-ENDLIST tags. We decode only when the bytes form a valid #EXTM3U
- * document, then move the end marker to the actual end of a VOD media playlist.
+ * #EXT-X-ENDLIST tags. We decode only when the bytes form a valid UTF-8
+ * #EXTM3U document, then move the end marker to the actual end of a VOD media playlist.
  */
 object OneTwoThreeAnimeHlsTransformer {
     const val ECHOVIDEO_ORIGIN = "https://play2.echovideo.ru"
@@ -35,9 +38,15 @@ object OneTwoThreeAnimeHlsTransformer {
         val values = tokens.map { token ->
             token.toIntOrNull()?.takeIf { it in 0..255 } ?: return body
         }
-        val decoded = ByteArray(values.size) { values[it].toByte() }
-            .toString(Charsets.UTF_8)
-            .removePrefix(0xFEFF.toChar().toString())
+        val bytes = ByteArray(values.size) { values[it].toByte() }
+        val decoded = runCatching {
+            Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(bytes))
+                .toString()
+                .removePrefix(0xFEFF.toChar().toString())
+        }.getOrNull() ?: return body
 
         return decoded.takeIf { it.trimStart().startsWith("#EXTM3U") } ?: body
     }
