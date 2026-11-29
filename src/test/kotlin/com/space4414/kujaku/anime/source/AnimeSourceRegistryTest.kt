@@ -1,6 +1,7 @@
 package com.space4414.kujaku.anime.source
 
 import com.space4414.kujaku.anime.model.*
+import com.space4414.kujaku.anime.sources.onetwothreeanime.OneTwoThreeAnimeSourceProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -30,6 +31,16 @@ class AnimeSourceRegistryTest {
     @Test fun rejectsDuplicateIds() {
         val registry = AnimeSourceRegistry(listOf(FakeSource()))
         assertFailsWith<IllegalArgumentException> { registry.register(FakeSource(name = "Another source")) }
+    }
+
+    @Test fun createsRegistryFromProviders() {
+        val registry = AnimeSourceRegistry.fromProviders(listOf(OneTwoThreeAnimeSourceProvider()))
+        assertEquals(listOf("onetwothreeanime"), registry.all().map { it.id })
+    }
+
+    @Test fun discoversBuiltInProvidersFromServiceMetadata() {
+        val registry = AnimeSourceRegistry.discover()
+        assertEquals("123Anime", registry.get("onetwothreeanime")?.name)
     }
 
     @Test fun rejectsBlankIds() {
